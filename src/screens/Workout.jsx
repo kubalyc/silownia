@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import Exercises from './Exercises';
-import { parseNum, RPE_OPTIONS } from '../lib';
+import { parseNum, fmtDateLong } from '../lib';
 
 const pad = (n) => String(n).padStart(2, '0');
 const mmss = (s) => `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
 const REST_SECONDS = 90;
+
+// puste pole = brak RPE; każda inna liczba (także 0) jest zapisywana
+const rpeValue = (v) => {
+  const t = String(v ?? '').trim();
+  if (!t) return null;
+  const n = Number(t.replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
 
 const CheckIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -27,6 +35,7 @@ export default function Workout({ me, draft, setDraft, onDone }) {
   }, []);
 
   const items = draft.items;
+  const editing = Boolean(draft.editingId);
   const update = (next) => setDraft({ ...draft, items: next });
   const elapsed = Math.max(0, Math.floor((now - draft.startedAt) / 1000));
   const restLeft = rest ? Math.ceil((rest.end - now) / 1000) : 0;
@@ -99,6 +108,8 @@ export default function Workout({ me, draft, setDraft, onDone }) {
       return;
     }
 
+    if (editing) return saveEdit(valid);
+
     // serie wypełnione, ale bez ptaszka, mogą być tylko podpowiedzią z ostatniego treningu
     const filled = valid.flatMap((it) => it.sets);
     const unticked = filled.filter((s) => !s.done).length;
@@ -137,7 +148,7 @@ export default function Workout({ me, draft, setDraft, onDone }) {
         set_number: n + 1,
         weight_kg: parseNum(s.weight),
         reps: Math.round(parseNum(s.reps)),
-        rpe: parseNum(s.rpe) || null,
+        rpe: rpeValue(s.rpe),
         is_warmup: s.warm,
       }));
     });
@@ -145,6 +156,31 @@ export default function Workout({ me, draft, setDraft, onDone }) {
     if (e3) return fail(e3, w.id);
 
     setSaving(false);
+    onDone();
+  }
+
+  // edycja zapisanego treningu: podmiana ćwiczeń i serii w jednej transakcji (funkcja w bazie)
+  async function saveEdit(valid) {
+    setSaving(true);
+    setErr('');
+    const payload = valid.map((it) => ({
+      exercise_id: it.exercise.id,
+      sets: it.sets.map((s) => ({
+        weight_kg: parseNum(s.weight),
+        reps: Math.round(parseNum(s.reps)),
+        rpe: rpeValue(s.rpe),
+        is_warmup: s.warm,
+      })),
+    }));
+    const { error } = await supabase.rpc('replace_workout_sets', {
+      p_workout_id: draft.editingId,
+      p_items: payload,
+    });
+    setSaving(false);
+    if (error) {
+      setErr('Nie udało się zapisać zmian: ' + error.message);
+      return;
+    }
     onDone();
   }
 
@@ -156,15 +192,25 @@ export default function Workout({ me, draft, setDraft, onDone }) {
   }
 
   function cancel() {
-    if (window.confirm('Porzucić ten trening? Wpisane serie przepadną.')) onDone();
+    const text = editing
+      ? 'Porzucić zmiany? Zapisany trening zostanie bez zmian.'
+      : 'Porzucić ten trening? Wpisane serie przepadną.';
+    if (window.confirm(text)) onDone();
   }
 
   return (
     <>
-      <div className="clock">
-        <span className="mute">Czas treningu</span>
-        <span className="timer">{mmss(elapsed)}</span>
-      </div>
+      {editing ? (
+        <div className="clock">
+          <span className="mute">Edycja treningu</span>
+          <span className="small">{fmtDateLong(new Date(draft.startedAt).toISOString())}</span>
+        </div>
+      ) : (
+        <div className="clock">
+          <span className="mute">Czas treningu</span>
+          <span className="timer">{mmss(elapsed)}</span>
+        </div>
+      )}
 
       {items.length === 0 && (
         <div className="card center-text">
@@ -213,19 +259,14 @@ export default function Workout({ me, draft, setDraft, onDone }) {
                 onChange={(e) => setField(i, j, 'reps', e.target.value)}
                 placeholder="0"
               />
-              <select
-                className={`rpe ${s.rpe ? '' : 'empty'}`}
+              <input
+                className="rpe"
+                inputMode="decimal"
                 value={s.rpe || ''}
                 onChange={(e) => setField(i, j, 'rpe', e.target.value)}
+                placeholder="–"
                 aria-label="RPE serii"
-              >
-                <option value="">–</option>
-                {RPE_OPTIONS.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
+              />
               <button
                 className={`check ${s.done ? 'on' : ''}`}
                 onClick={() => toggleDone(i, j)}
@@ -252,10 +293,10 @@ export default function Workout({ me, draft, setDraft, onDone }) {
       {err && <p className="err">{err}</p>}
 
       <button className="btn primary block" onClick={finish} disabled={saving || items.length === 0}>
-        {saving ? 'Zapisuję…' : 'Zakończ trening'}
+        {saving ? 'Zapisuję…' : editing ? 'Zapisz zmiany' : 'Zakończ trening'}
       </button>
       <button className="btn danger block" onClick={cancel} style={{ marginTop: 8 }}>
-        Porzuć trening
+        {editing ? 'Anuluj edycję' : 'Porzuć trening'}
       </button>
 
       {rest && (

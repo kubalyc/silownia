@@ -11,17 +11,17 @@ export const LIFT_SHORT = {
   'Martwy ciąg': 'Martwy',
 };
 
-// RPE 1-10 (co 0,5). Puste = brak RPE.
-export const RPE_OPTIONS = ['6', '6,5', '7', '7,5', '8', '8,5', '9', '9,5', '10'];
-
 // Powtórzenia "do upadku": zrobione + zapas (RIR = 10 - RPE).
+// RPE wpisuje się dowolnie; do wzoru zapas jest przycinany do 0-10,
+// więc RPE powyżej 10 nie odejmuje powtórzeń, a bardzo niskie nie dodaje ich bez końca.
 // Seria bez RPE liczy się jak RPE 10, więc stare wyniki się nie zmieniają.
-// Żeby liczyć dokładnie "powtórzenia + RPE", zamień ostatnią linię na: return reps + rpe;
+// Żeby liczyć dokładnie "powtórzenia + RPE", zamień ostatnią linię na: return reps + v;
 export const effectiveReps = (r, rpe) => {
   const reps = Number(r) || 0;
+  if (!reps || rpe === null || rpe === undefined || rpe === '') return reps;
   const v = Number(rpe);
-  if (!reps || !v || v < 1 || v > 10) return reps;
-  return reps + (10 - v);
+  if (!Number.isFinite(v)) return reps;
+  return reps + Math.min(10, Math.max(0, 10 - v));
 };
 
 // Szacowany ciężar na jedno powtórzenie (wzór Epleya, z uwzględnieniem RPE)

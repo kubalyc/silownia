@@ -431,27 +431,13 @@ label.field select {
   font-variant-numeric: tabular-nums;
 }
 
-.set-row select.rpe {
-  height: 50px;
-  padding: 0 2px;
-  text-align: center;
-  text-align-last: center;
-  font-family: var(--display);
-  font-weight: 700;
+/* RPE: wolne pole, trochę mniejsze od kg i powtórzeń */
+.set-row input.rpe {
   font-size: 20px;
-  font-variant-numeric: tabular-nums;
-  -webkit-appearance: none;
-  appearance: none;
 }
 
-.set-row select.rpe.empty {
+.set-row input.rpe::placeholder {
   color: var(--mute);
-}
-
-.set-row.done select.rpe {
-  color: var(--lime);
-  border-color: transparent;
-  background: transparent;
 }
 
 .set-row.done input {
