@@ -104,7 +104,7 @@ export default function App() {
   if (session === undefined) return <div className="app center"><p className="mute">Ładuję…</p></div>;
   if (!session) return <div className="app"><Auth /></div>;
 
-  const me = { id: session.user.id, name: profile?.name || '' };
+  const me = { id: session.user.id, name: profile?.name || '', effortMode: profile?.effort_mode || 'rpe' };
 
   return (
     <div className="app" style={{ '--photo': `url(/bg/${BG[tab]}.jpg)` }}>

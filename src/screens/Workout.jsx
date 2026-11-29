@@ -1,18 +1,16 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import Exercises from './Exercises';
-import { parseNum, fmtDateLong } from '../lib';
+import { parseNum, fmtDateLong, RPE_VALUES, effortText, effortName } from '../lib';
 
 const pad = (n) => String(n).padStart(2, '0');
 const mmss = (s) => `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
 const REST_SECONDS = 90;
 
-// puste pole = brak RPE; każda inna liczba (także 0) jest zapisywana
+// w szkicu trzymamy RPE (także gdy ktoś wybiera RIR); puste = brak
 const rpeValue = (v) => {
-  const t = String(v ?? '').trim();
-  if (!t) return null;
-  const n = Number(t.replace(',', '.'));
-  return Number.isFinite(n) ? n : null;
+  const n = Number(String(v ?? '').replace(',', '.'));
+  return String(v ?? '').trim() && n >= 6 && n <= 10 ? n : null;
 };
 
 const CheckIcon = () => (
@@ -36,6 +34,7 @@ export default function Workout({ me, draft, setDraft, onDone }) {
 
   const items = draft.items;
   const editing = Boolean(draft.editingId);
+  const mode = me.effortMode || 'rpe';
   const update = (next) => setDraft({ ...draft, items: next });
   const elapsed = Math.max(0, Math.floor((now - draft.startedAt) / 1000));
   const restLeft = rest ? Math.ceil((rest.end - now) / 1000) : 0;
@@ -233,7 +232,7 @@ export default function Workout({ me, draft, setDraft, onDone }) {
             <span>Seria</span>
             <span>kg</span>
             <span>Powt.</span>
-            <span>RPE</span>
+            <span>{effortName(mode)}</span>
             <span />
             <span />
           </div>
@@ -259,14 +258,19 @@ export default function Workout({ me, draft, setDraft, onDone }) {
                 onChange={(e) => setField(i, j, 'reps', e.target.value)}
                 placeholder="0"
               />
-              <input
-                className="rpe"
-                inputMode="decimal"
-                value={s.rpe || ''}
+              <select
+                className={`rpe ${rpeValue(s.rpe) === null ? 'empty' : ''}`}
+                value={rpeValue(s.rpe) === null ? '' : String(rpeValue(s.rpe))}
                 onChange={(e) => setField(i, j, 'rpe', e.target.value)}
-                placeholder="–"
-                aria-label="RPE serii"
-              />
+                aria-label={`${effortName(mode)} serii`}
+              >
+                <option value="">–</option>
+                {RPE_VALUES.map((v) => (
+                  <option key={v} value={String(v)}>
+                    {effortText(v, mode)}
+                  </option>
+                ))}
+              </select>
               <button
                 className={`check ${s.done ? 'on' : ''}`}
                 onClick={() => toggleDone(i, j)}
